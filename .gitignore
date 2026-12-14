@@ -6,3 +6,5 @@ DerivedData/
 *.xcworkspace/xcuserdata/
 Secrets.plist
 App/Info.plist
+
+Samples/tts-compare/*/
