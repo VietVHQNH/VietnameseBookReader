@@ -5,7 +5,10 @@ import MediaPlayer
 /// Phát liên tục các đoạn của một chương, tự sang chương kế, chạy nền,
 /// điều khiển ở màn hình khóa, đổi tốc độ, nhớ vị trí.
 @MainActor
-final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
+final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
+    static let systemVoice = "system"
+    private let synthesizer = AVSpeechSynthesizer()
+    private var usingSystem = false
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoading = false
     @Published private(set) var chapterIndex = 0
@@ -27,11 +30,13 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var nextIndex = -1
     private var playTask: Task<Void, Never>?
     private var commandsReady = false
+    private var suppressFinish = false
 
     override init() {
         let saved = UserDefaults.standard.float(forKey: "speechRate")
         rate = saved == 0 ? 1.0 : saved
         super.init()
+        synthesizer.delegate = self
     }
 
     // MARK: - Điều khiển
@@ -49,6 +54,12 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func togglePause() {
+        if usingSystem {
+            if synthesizer.isSpeaking && !synthesizer.isPaused { synthesizer.pauseSpeaking(at: .immediate); isPlaying = false }
+            else if synthesizer.isPaused { synthesizer.continueSpeaking(); isPlaying = true }
+            else if !chunks.isEmpty { playCurrent() }
+            updateNowPlaying(); savePosition(); return
+        }
         guard let p = player else { if !chunks.isEmpty { playCurrent() }; return }
         if p.isPlaying { p.pause(); isPlaying = false } else { p.play(); isPlaying = true }
         updateNowPlaying()
@@ -59,6 +70,8 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if save { savePosition() }
         playTask?.cancel(); nextTask?.cancel(); nextTask = nil; nextIndex = -1
         player?.stop(); player = nil
+        suppressFinish = true
+        synthesizer.stopSpeaking(at: .immediate)
         isPlaying = false; isLoading = false
     }
 
@@ -90,11 +103,24 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func playCurrent() {
         playTask?.cancel()
         player?.stop()
+        suppressFinish = true
+        synthesizer.stopSpeaking(at: .immediate)
         guard chunks.indices.contains(chunkIndex) else { return }
         currentText = chunks[chunkIndex]
+        let voice = self.voice
+        usingSystem = (voice == Self.systemVoice)
+        if usingSystem {
+            let u = AVSpeechUtterance(string: currentText)
+            u.voice = AVSpeechSynthesisVoice(language: "vi-VN")
+            u.rate = min(max(AVSpeechUtteranceDefaultSpeechRate * rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+            suppressFinish = false
+            synthesizer.speak(u)
+            isPlaying = true; isLoading = false
+            updateNowPlaying(); savePosition()
+            return
+        }
         isLoading = true
         let index = chunkIndex
-        let voice = self.voice
         playTask = Task {
             do {
                 let data: Data
@@ -128,15 +154,23 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in if flag { advance() } }
+    }
+
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
-            guard flag else { return }
-            if chunkIndex + 1 < chunks.count {
-                chunkIndex += 1; playCurrent()
-            } else if chapterIndex + 1 < chapters.count {
-                loadChapter(chapterIndex + 1, chunk: 0); playCurrent()
-            } else {
-                isPlaying = false; savePosition()
-            }
+            if suppressFinish { return }
+            advance()
+        }
+    }
+
+    private func advance() {
+        if chunkIndex + 1 < chunks.count {
+            chunkIndex += 1; playCurrent()
+        } else if chapterIndex + 1 < chapters.count {
+            loadChapter(chapterIndex + 1, chunk: 0); playCurrent()
+        } else {
+            isPlaying = false; savePosition()
         }
     }
 
@@ -185,7 +219,8 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 @propertyWrapper
 struct AppStorage_Voice {
     var wrappedValue: String {
-        get { UserDefaults.standard.string(forKey: "ttsVoice") ?? GoogleTTSClient.defaultVoice }
+        get { UserDefaults.standard.string(forKey: "ttsVoice")
+            ?? ((KeychainStore.get(GoogleTTSClient.keyAccount) ?? "").isEmpty ? SpeechPlayer.systemVoice : GoogleTTSClient.defaultVoice) }
         set { UserDefaults.standard.set(newValue, forKey: "ttsVoice") }
     }
 }
