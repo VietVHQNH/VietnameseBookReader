@@ -47,4 +47,3 @@ struct LibraryView: View {
     }
 }
 
-extension Book: Hashable {}

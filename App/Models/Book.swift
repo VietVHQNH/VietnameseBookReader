@@ -1,7 +1,7 @@
 import Foundation
 
 /// Một cuốn sách đã nhập vào thư viện (lưu trong Documents/Books).
-struct Book: Identifiable, Codable, Equatable {
+struct Book: Identifiable, Codable, Hashable {
     var id: UUID
     var title: String
     var author: String
