@@ -14,3 +14,8 @@ xcodegen generate
 open VietnameseBookReader.xcodeproj
 ```
 Chọn iPhone của anh, đặt Team là Apple ID cá nhân (Signing & Capabilities), rồi Run. Với Apple ID miễn phí, app hết hạn sau 7 ngày và cần cài lại.
+
+## Giọng offline (tải về)
+Tùy chọn "Giọng offline tải về" chạy hoàn toàn trên máy bằng [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, qua Swift Package). Mô hình Piper VITS `vi_VN-vais1000-medium` (dữ liệu VAIS1000, giấy phép CC BY 4.0) không đóng gói trong app mà được tải ở lần dùng đầu (~64 MB) từ Hugging Face `csukuangfj/vits-piper-vi_VN-vais1000-medium` và GitHub release `k2-fsa/sherpa-onnx` (`lexicon-vi.txt`), lưu vào Application Support/Models. Chưa dùng bộ chuẩn hóa số (`vietnamese_tn.fst`).
+
+Lưu ý khi build: không đặt `-derivedDataPath` trong `/tmp` (SwiftPM giải nén onnxruntime xcframework bị lỗi do symlink `/tmp`).
