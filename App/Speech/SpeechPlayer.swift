@@ -6,7 +6,7 @@ import MediaPlayer
 /// điều khiển ở màn hình khóa, đổi tốc độ, nhớ vị trí.
 @MainActor
 final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
-    static let systemVoice = "system"
+    nonisolated static let systemVoice = "system"
     private let synthesizer = AVSpeechSynthesizer()
     private var usingSystem = false
     @Published private(set) var isPlaying = false
@@ -22,6 +22,13 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate, AVS
     @AppStorage_Voice var voice: String
 
     private let client = GoogleTTSClient()
+    private let local = LocalTTSEngine.shared
+
+    /// Lấy âm thanh cho một đoạn theo giọng đã chọn (Google hoặc mô hình offline).
+    nonisolated private static func fetchAudio(client: GoogleTTSClient, local: LocalTTSEngine, text: String, voice: String) async throws -> Data {
+        if voice == LocalModelStore.voiceId { return try await local.audio(for: text) }
+        return try await client.audio(for: text, voice: voice)
+    }
     private var book: Book?
     private var chapters: [Chapter] = []
     private var chunks: [String] = []
@@ -125,7 +132,10 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate, AVS
             do {
                 let data: Data
                 if nextIndex == index, let t = nextTask { data = try await t.value }
-                else { data = try await client.audio(for: chunks[index], voice: voice) }
+                else {
+                    if voice == LocalModelStore.voiceId, LocalModelStore.shared.state != .installed { throw LocalTTSError.notInstalled }
+                    data = try await Self.fetchAudio(client: client, local: local, text: chunks[index], voice: voice)
+                }
                 try Task.checkCancellation()
                 let p = try AVAudioPlayer(data: data)
                 p.enableRate = true
@@ -148,9 +158,9 @@ final class SpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate, AVS
     private func prefetch(_ index: Int, voice: String) {
         guard chunks.indices.contains(index) else { return }
         let text = chunks[index]
-        let client = self.client
+        let client = self.client, local = self.local
         nextIndex = index
-        nextTask = Task { try await client.audio(for: text, voice: voice) }
+        nextTask = Task { try await Self.fetchAudio(client: client, local: local, text: text, voice: voice) }
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

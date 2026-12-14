@@ -7,6 +7,9 @@ packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation
     from: 0.9.19
+  SherpaOnnx:
+    url: https://github.com/k2-fsa/sherpa-onnx
+    exactVersion: 2.0.4
 targets:
   VietnameseBookReader:
     type: application
@@ -14,6 +17,8 @@ targets:
     sources: [App]
     dependencies:
       - package: ZIPFoundation
+      - package: SherpaOnnx
+        product: sherpa-onnx
     info:
       path: App/Info.plist
       properties:
