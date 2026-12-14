@@ -21,7 +21,7 @@ final class LocalTTSEngine {
     func unload() { queue.async { self.tts = nil } }
 
     func audio(for text: String) async throws -> Data {
-        let file = cacheDir.appendingPathComponent(Self.hash("vais1000|" + text) + ".wav")
+        let file = cacheDir.appendingPathComponent(Self.hash("vais1000-v2|" + text) + ".wav")
         if let cached = try? Data(contentsOf: file) { return cached }
         let data: Data = try await withCheckedThrowingContinuation { cont in
             queue.async {
@@ -49,7 +49,7 @@ final class LocalTTSEngine {
             throw LocalTTSError.modelLoad
         }
         let t0 = Date()
-        let audio = tts.generate(text: text, sid: 0, speed: 1.0)
+        let audio = tts.generate(text: Self.normalize(text), sid: 0, speed: 1.0)
         let samples = audio.samples
         let rate = Int(audio.sampleRate)
         guard !samples.isEmpty, rate > 0 else { throw LocalTTSError.empty }
@@ -73,6 +73,17 @@ final class LocalTTSEngine {
         for s in samples { pcm.append(Int16(max(-1, min(1, s)) * 32767).littleEndian) }
         pcm.withUnsafeBytes { d.append(contentsOf: $0) }
         return d
+    }
+
+    /// Lexicon tiếng Việt của sherpa-onnx chỉ có chữ thường; chữ hoa bị bỏ qua (OOV).
+    /// Dấu ngoặc/ngoặc kép cũng không có trong lexicon nên đổi thành dấu phẩy để ngắt nghỉ.
+    static func normalize(_ text: String) -> String {
+        var t = text.lowercased()
+        for q in ["\"", "“", "”", "‘", "’", "«", "»", "(", ")", "[", "]", "—", "–", "…"] {
+            t = t.replacingOccurrences(of: q, with: ", ")
+        }
+        t = t.replacingOccurrences(of: #"[ ]{2,}"#, with: " ", options: .regularExpression)
+        return t
     }
 
     private static func hash(_ s: String) -> String {
