@@ -1,0 +1,30 @@
+name: VietnameseBookReader
+options:
+  bundleIdPrefix: com.vietvh
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: 0.9.19
+targets:
+  VietnameseBookReader:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: ZIPFoundation
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Đọc Truyện
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vietvh.VietnameseBookReader
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: NO
