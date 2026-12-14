@@ -5,3 +5,4 @@ DerivedData/
 .build/
 *.xcworkspace/xcuserdata/
 Secrets.plist
+App/Info.plist
