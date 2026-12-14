@@ -2,6 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
+    /// epub có thể được nhận diện khác nhau tùy hệ thống; nhận cả các kiểu tương đương.
+    static let epubTypes: [UTType] = [UTType("org.idpf.epub-container"), UTType(filenameExtension: "epub"), UTType.zip].compactMap { $0 }
+
     @EnvironmentObject var library: LibraryStore
     @State private var showImporter = false
 
@@ -36,7 +39,7 @@ struct LibraryView: View {
             }
             .navigationDestination(for: Book.self) { ChapterListView(book: $0) }
             .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [UTType(filenameExtension: "epub") ?? .data]) { result in
+                          allowedContentTypes: Self.epubTypes) { result in
                 if case .success(let url) = result { library.importBook(from: url) }
             }
             .alert("Lỗi", isPresented: Binding(get: { library.errorMessage != nil },
